@@ -1,9 +1,80 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+@inject IConfiguration Configuration
+@{
+    var metrics = new[] {
+        ("Endpoint status", "—", "M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.01"),
+        ("Average latency", "—", "M2 12h5l3-8 4 16 3-8h5"),
+        ("Packet loss", "—", "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"),
+        ("Endpoints online", "—", "M3 4h18v13H3zM12 17v4M8 21h8")
+    };
+    var endpoints = new[] {
+        ("Google DNS", "8.8.8.8"), ("Cloudflare", "1.1.1.1"), ("Quad9", "9.9.9.9"),
+        ("Router", "router"), ("Local device", "local")
+    };
 }
-
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <h1>HomePage</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+<main>
+    <header>
+        <h1><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h5l3 5 5-10 3 5h4"/></svg>Network Monitor</h1>
+        <span id="monitor" class="status">Checking…</span>
+    </header>
+    @if (Configuration["DeviceUrl"] is string deviceUrl && !string.IsNullOrWhiteSpace(deviceUrl))
+    {
+        <p>On the same Wi-Fi, open <strong>@deviceUrl</strong> on each device to test its connection to this PC.</p>
+        <section id="devices" data-url="@Url.Content("~/Network/Devices")">
+            <h2>Connected devices</h2>
+            <p>Each tab reports its own results. A quiet tab may be paused, closed or disconnected.</p>
+            <table>
+                <thead><tr><th>IP · Tab</th><th>Average</th><th>Failed</th><th>Status</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
+    }
+    <dl>
+        @foreach (var (label, value, icon) in metrics)
+        {
+            <div>
+                <dt>@label <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@icon"/></svg></dt>
+                <dd data-metric="@label">@value</dd>
+            </div>
+        }
+    </dl>
+    <section id="wifi" data-url="@Url.Action("Wifi", "Network")">
+        <h2>Wi-Fi signal <span id="reading">—</span></h2>
+        <meter min="-90" max="-40" value="-90" aria-label="Wi-Fi signal in dBm" hidden></meter>
+        <p role="status">Checking the monitoring computer’s Wi-Fi receiver…</p>
+    </section>
+    <section id="diagnosis" role="status" aria-atomic="true">
+        <h2>Checking the connection…</h2>
+        <p>Waiting for the local device, router and internet checks.</p>
+    </section>
+    <section>
+        <h2>Live network latency</h2>
+        <figure>
+            <div class="plot" role="img" aria-label="Waiting for latency readings">
+                <div class="scale"></div>
+                <svg viewBox="0 0 700 300" preserveAspectRatio="none" aria-hidden="true">
+                    <path stroke="var(--blue)" />
+                    <path stroke="var(--green)" />
+                </svg>
+                <div class="times"></div>
+            </div>
+            <figcaption><span>Google DNS</span><span>Cloudflare DNS</span></figcaption>
+        </figure>
+    </section>
+    <section>
+        <h2>Monitored endpoints</h2>
+        <p>Average latency and packet loss cover the three internet endpoints. Router checks the active gateway. Local device checks the server’s own IP address.</p>
+        <table>
+            <thead><tr><th>Device</th><th>IP address</th><th>Latency</th><th>Status</th></tr></thead>
+            <tbody>
+                @foreach (var (name, ip) in endpoints)
+                {
+                    <tr data-target="@ip" data-ping-url="@Url.Action("GetPing", "Network", new { address = ip })">
+                        <th scope="row">@name</th><td class="address">@(ip is "router" or "local" ? "—" : ip)</td><td class="latency">—</td>
+                        <td><span class="status">Checking…</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+</main>
+<script type="module" src="~/js/site.js" asp-append-version="true"></script>
