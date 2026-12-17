@@ -1,112 +1,47 @@
-# How a ping reaches the dashboard
+# How a measurement reaches the dashboard
 
-Open the dashboard with F5. In the browser developer tools, open Network and filter for GetPing. Each request corresponds to one ICMP echo attempt from the ASP.NET machine. A successful example is `{"address":"8.8.8.8","online":true,"latency":14}`. A timeout can return `{"address":"8.8.8.8","online":false,"latency":null}`. No reply does not prove a host is down. A firewall may filter ICMP. This checks reachability, not DNS resolution.
+Start the application using the [setup guide](docs/setup.md). Open the browser developer tools, select **Network** and filter for `GetPing`. One completed monitoring round contains five requests.
 
-## Existing wiring in Program.cs
+## 1. Razor supplies the destinations
 
-- `AddControllersWithViews()` registers MVC so it can render Razor HTML and serialize JSON.
-- `MapControllers()` enables the routes declared on the actions. HomeController.Index serves / and NetworkController.GetPing serves /Network/GetPing.
-- `MapStaticAssets()` makes the JavaScript file available to the browser.
+[The view](Views/Home/Index.cshtml) loops through the targets and generates a URL for each row with `Url.Action`. The browser receives a table with a `data-target` and a `data-ping-url` on each row. The two local targets use the names `local` and `router`, so the source contains no installation-specific addresses.
 
-## Controllers/NetworkController.cs
+## 2. ASP.NET performs the ping
 
-The controller performs one check on demand. No background worker runs when the dashboard is closed. Each open tab polls separately.
+[Program.cs](Program.cs) registers MVC and maps controller routes. [NetworkController.GetPing](Controllers/NetworkController.cs) accepts the two names or one of three fixed external addresses. Other destinations return HTTP 400.
 
-1. `using Microsoft.AspNetCore.Mvc;` — Imports MVC types for routing and responses.
+For a local target, a UDP socket selects the active route without sending a datagram. The controller reads the selected IPv4 address or the corresponding adapter’s first IPv4 gateway. A VPN can change this selection.
 
-2. `using System.Net.NetworkInformation;` — Imports Ping, IPStatus and PingException for ICMP checks.
+```csharp
+var reply = await ping.SendPingAsync(address, 1000);
+bool online = reply.Status == IPStatus.Success;
+long? latency = online ? reply.RoundtripTime : null;
+return Json(new { address, online, latency });
+```
 
-4. `namespace Network_Monitor.Controllers;` — Groups this class with the other controllers.
+The timeout is in milliseconds. Awaiting the result lets the server handle other requests. The nullable latency preserves the difference between a genuine zero and a missing measurement. The controller disposes the ping object when the request finishes.
 
-6. `public class NetworkController : Controller` — MVC recognises the controller name. Inheriting Controller supplies Json and Problem.
+| Example outcome | HTTP | Dashboard behaviour |
+| --- | --- | --- |
+| Echo reply in 14 ms | 200 | Online, 14 ms |
+| Echo request times out | 200 | No reply, counted as a missed ping |
+| Missing IPv4 route or ping operation error | 503 | Unavailable, excluded from the packet-loss denominator |
 
-7. `{` — Starts the controller.
+## 3. JavaScript updates the display
 
-8. `[HttpGet("/Network/GetPing")]` — Maps a GET request to a fixed path so MapControllers can find it.
+[refreshPing](wwwroot/js/site.js) requests all five targets concurrently. Each fetch has a five-second browser deadline. The next round starts five seconds after the previous round finishes.
 
-9. `[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]` — Prevents caches from reusing an old measurement.
+- **Average latency** uses the latest successful external replies. For example, 12 ms, 18 ms and a timeout produce a 15 ms average.
+- **Packet loss** divides missed external replies by completed external checks over up to 12 rounds. The same three results give 33.3% loss if they are the only samples.
+- **Endpoints online** includes the two local checks. The chart plots Google and Cloudflare and leaves gaps for missing values.
+- **Diagnosis** uses the latest combination of local, gateway and external results. [Decision rules](wwwroot/js/diagnostics.js) and [test cases](tests/diagnostics.test.mjs) show how the dashboard handles uncertain results.
 
-10. `public async Task<IActionResult> GetPing()` — Defines an asynchronous action. IActionResult allows either data or an error response.
+## 4. The Wi-Fi reading follows a separate path
 
-11. `{` — Starts the action.
+The Wi-Fi endpoint calls [WifiSignal.Read](Controllers/WifiSignal.cs) for the active Windows wireless adapter. The card shows the latest dBm reading. The advice uses the median of three samples. A median of −67 dBm or higher is strong, −68 through −75 is fair and anything lower is weak. These are placement heuristics.
 
-12. `const string address = "8.8.8.8";` — Fixes the destination so callers cannot choose arbitrary hosts.
+## 5. A second browser measures its own path
 
-13. `using var ping = new Ping();` — Creates one ping object per request and disposes it when the action exits.
+[The device page](wwwroot/phone.html) times a same-origin HTTPS request to `/probe`. It keeps up to 20 results. Jitter is the mean absolute difference between successive successful timings. The next request reports the previous window’s summary in headers, so the PC display can lag by a check.
 
-14. `try` — Allows local ping errors to be handled separately from unanswered packets.
-
-15. `{` — Starts the protected code.
-
-16. `var reply = await ping.SendPingAsync(address, 1000);` — Sends one echo request with a 1,000 ms reply timeout. Await lets the request wait without occupying a thread.
-
-17. `bool online = reply.Status == IPStatus.Success;` — Only a successful echo counts as online.
-
-18. `long? latency = online ? reply.RoundtripTime : null;` — The question mark allows null. Use measured milliseconds on success and null otherwise so missing data never looks like zero latency.
-
-19. `return Json(new { address, online, latency });` — Serializes these three named values as JSON for JavaScript.
-
-20. `}` — Ends the protected code.
-
-21. `catch (PingException)` — Handles failures of the ping operation itself.
-
-22. `{` — Starts the error handler.
-
-23. `return Problem("The server could not perform the ping.", statusCode: 503);` — Returns HTTP 503 so the browser can distinguish a failed check from a missing echo reply without exposing system details.
-
-24. `}` — Ends the handler.
-
-25. `}` — Ends GetPing.
-
-26. `}` — Ends the controller.
-
-## Views/Home/Index.cshtml
-
-- `("Google DNS", "8.8.8.8", "—", "Checking…")` replaces the fake result with a pending state.
-- `Sample network latency` and the paragraph above the table identify which readings are examples. The chart and cards do not consume this endpoint.
-- `<tr data-ping-url="@(ip == "8.8.8.8" ? Url.Action("GetPing", "Network") : null)">` uses the current loop address to select the Google row. Razor generates the action URL from the route. Razor renders null data attributes as empty strings. The script excludes these rows.
-- `<td class="latency">@latency</td>` gives JavaScript a stable target. The name and IP cells stay unchanged.
-- The status span chooses `online` for Online, `offline` for No reply and an empty extra class for Checking so pending data starts neutral.
-- `<script src="~/js/site.js" asp-append-version="true"></script>` loads the script after the HTML. The tag helper resolves the app-relative path and adds a file hash so edits invalidate cached scripts.
-
-## wwwroot/js/site.js
-
-1. `const row = document.querySelector('[data-ping-url]:not([data-ping-url=""])');` — Finds the single row with a nonempty URL. The script loads after the table so the row already exists.
-
-2. `const latency = row.querySelector(".latency");` — Finds the latency cell within that row so other rows stay unchanged.
-
-3. `const statusLabel = row.querySelector(".status");` — Keeps a reference to the status text and colour indicator.
-
-5. `async function refreshPing() {` — Declares a reusable asynchronous check.
-
-6. `try {` — Catches network, timeout and JSON errors so the page can recover.
-
-7. `const response = await fetch(row.dataset.pingUrl, { signal: AbortSignal.timeout(5000) });` — Reads data-ping-url as dataset.pingUrl and makes a GET request. The five-second browser deadline includes server and HTTP delays.
-
-8. `if (!response.ok) throw new Error("Ping request failed");` — Fetch resolves even for HTTP errors. Throwing sends those responses to the error handler.
-
-9. `const result = await response.json();` — Converts the JSON body to a JavaScript object. The row already has the address, so only online and latency need to change.
-
-10. `latency.textContent = result.online ? result.latency + " ms" : "—";` — Writes the measured time, including a valid zero, or a dash for no response.
-
-11. `statusLabel.textContent = result.online ? "Online" : "No reply";` — Shows whether the server received an echo.
-
-12. `statusLabel.className = result.online ? "status online" : "status offline";` — Applies the existing green or red CSS classes.
-
-13. `} catch {` — Switches to the failure path if the browser could not obtain a usable response.
-
-14. `latency.textContent = "—";` — Removes any stale latency.
-
-15. `statusLabel.textContent = "Unavailable";` — Shows that the check failed without claiming the device is offline.
-
-16. `statusLabel.className = "status";` — Clears the old colour but keeps the shared status styling.
-
-17. `} finally {` — Runs after both success and failure.
-
-18. `setTimeout(refreshPing, 5000);` — Schedules another check five seconds after completion so slow requests cannot overlap in this tab.
-
-19. `}` — Ends the scheduling block.
-
-20. `}` — Ends the function.
-
-22. `refreshPing();` — Runs the first check immediately when the script loads.
+[DeviceSessions](DeviceSessions.cs) groups reports by source IP and tab ID. The desktop polls the list every three seconds. A quiet tab can indicate a locked phone, a closed page or a lost connection. See the [security policy](SECURITY.md) for retention and access limits.
