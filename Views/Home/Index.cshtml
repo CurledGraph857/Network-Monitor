@@ -6,7 +6,8 @@
         ("Endpoints online", "—", "M3 4h18v13H3zM12 17v4M8 21h8")
     };
     var endpoints = new[] {
-        ("Google DNS", "8.8.8.8"), ("Cloudflare", "1.1.1.1"), ("Quad9", "9.9.9.9")
+        ("Google DNS", "8.8.8.8"), ("Cloudflare", "1.1.1.1"), ("Quad9", "9.9.9.9"),
+        ("Router", "router"), ("Local device", "local")
     };
 }
 <main>
@@ -39,14 +40,14 @@
     </section>
     <section>
         <h2>Monitored endpoints</h2>
-        <p>Average latency uses the latest successful replies from the server. Packet loss covers the last 12 checks. Router and local device are unconfigured.</p>
+        <p>Average latency and packet loss cover the three internet endpoints. Router checks the active gateway. Local device checks the server’s own IP address.</p>
         <table>
             <thead><tr><th>Device</th><th>IP address</th><th>Latency</th><th>Status</th></tr></thead>
             <tbody>
                 @foreach (var (name, ip) in endpoints)
                 {
-                    <tr data-ping-url="@Url.Action("GetPing", "Network", new { address = ip })">
-                        <th scope="row">@name</th><td>@ip</td><td class="latency">—</td>
+                    <tr data-target="@ip" data-ping-url="@Url.Action("GetPing", "Network", new { address = ip })">
+                        <th scope="row">@name</th><td class="address">@(ip is "router" or "local" ? "—" : ip)</td><td class="latency">—</td>
                         <td><span class="status">Checking…</span></td>
                     </tr>
                 }

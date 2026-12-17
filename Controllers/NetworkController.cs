@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using System.Net.NetworkInformation;
+using System.Net;
+using System.Net.Sockets;
 
 namespace Network_Monitor.Controllers;
 
@@ -9,7 +11,14 @@ public class NetworkController : Controller
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> GetPing(string address = "8.8.8.8")
     {
-        if (address is not ("8.8.8.8" or "1.1.1.1" or "9.9.9.9"))
+        if (address is "local" or "router")
+        {
+            var target = ResolveLocalTarget(address);
+            if (target is null)
+                return Problem("No active IPv4 route or gateway.", statusCode: 503);
+            address = target.ToString();
+        }
+        else if (address is not ("8.8.8.8" or "1.1.1.1" or "9.9.9.9"))
             return BadRequest("Unknown monitor address.");
 
         using var ping = new Ping();
@@ -23,6 +32,30 @@ public class NetworkController : Controller
         catch (PingException)
         {
             return Problem("The server could not perform the ping.", statusCode: 503);
+        }
+    }
+    private static IPAddress? ResolveLocalTarget(string target)
+    {
+        try
+        {
+            // UDP Connect selects the OS route without sending a datagram.
+            using var route = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+            route.Connect(IPAddress.Parse("8.8.8.8"), 53);
+            var local = (route.LocalEndPoint as IPEndPoint)?.Address;
+            if (local is null || target == "local")
+                return local;
+
+            var adapter = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up)
+                .Select(n => n.GetIPProperties())
+                .FirstOrDefault(p => p.UnicastAddresses.Any(a => a.Address.Equals(local)));
+
+            return adapter?.GatewayAddresses.Select(g => g.Address)
+                .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !ip.Equals(IPAddress.Any));
+        }
+        catch (Exception ex) when (ex is SocketException or NetworkInformationException)
+        {
+            return null;
         }
     }
 }

@@ -56,9 +56,14 @@ async function refreshPing() {
     const results = await Promise.all(rows.map(ping));
     const now = Date.now();
     const replies = results.filter(r => r?.online);
+    const internet = results.filter((_, i) => !["local", "router"].includes(rows[i].dataset.target));
+    const externalReplies = internet.filter(r => r?.online);
     const available = results.some(Boolean);
     rows.forEach((row, i) => {
         const result = results[i];
+        if (["router", "local"].includes(row.dataset.target)) {
+            row.querySelector(".address").textContent = result?.address ?? "—";
+        }
         row.querySelector(".latency").textContent = result?.online ? result.latency + " ms" : "—";
         const status = row.querySelector(".status");
         status.textContent = !result ? "Unavailable" : result.online ? "Online" : "No reply";
@@ -68,15 +73,15 @@ async function refreshPing() {
     samples.push({
         time: now,
         values: results.slice(0, 2).map(r => r?.latency ?? null),
-        sent: results.filter(Boolean).length,
-        received: replies.length
+        sent: internet.filter(Boolean).length,
+        received: externalReplies.length
     });
     if (samples.length > 12) samples.shift();
     const sent = samples.reduce((sum, s) => sum + s.sent, 0);
     const received = samples.reduce((sum, s) => sum + s.received, 0);
-    const mean = replies.reduce((sum, r) => sum + r.latency, 0) / replies.length;
+    const mean = externalReplies.reduce((sum, r) => sum + r.latency, 0) / externalReplies.length;
     const allOnline = replies.length === rows.length;
-    metric("Average latency", replies.length ? mean.toFixed(1) + " ms" : "—");
+    metric("Average latency", externalReplies.length ? mean.toFixed(1) + " ms" : "—");
     metric("Packet loss", sent ? (100 * (sent - received) / sent).toFixed(1) + "%" : "—",
         sent && sent === received ? "online" : "");
     metric("Endpoints online", available ? replies.length + " / " + rows.length : "—");
