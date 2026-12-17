@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Device connection · Network Monitor</title>
+<style>
+body{background:#141517;color:#f3f5f6;font:16px/1.45 system-ui;margin:0 auto;padding:5vw;max-width:640px}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{border-bottom:1px solid #34383d;padding-bottom:16px;font-weight:600}
+small{color:#59dfa0}h1{font-size:23px;margin-bottom:6px}p,dt{color:#b7bdc6;margin:0;font-size:14px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+dl div,section{background:#1c1e21;border:1px solid #35383c;border-radius:13px;padding:14px}
+dd{font-size:clamp(19px,5vw,27px);font-weight:600;margin:6px 0 0;font-variant-numeric:tabular-nums}
+h2{font-size:17px;margin:0 0 6px}section{border-left:3px solid #5ea8ff}
+#history{display:flex;gap:4px;height:85px;align-items:end;margin:14px 0}
+i{background:#60a5ff;flex:1;border-radius:3px;max-width:6%}
+footer{margin:20px 0}button{background:#263b34;color:#76ecad;border:1px solid #397f60;padding:11px 15px;border-radius:9px;font:inherit}
+</style>
+<header>Network Monitor <small id="state">Connecting…</small></header>
+<h1>This device → PC</h1>
+<p>Live HTTPS round trips over your local network. Both devices affect these readings. The PC sees your local IP, session ID, average and failed checks while this tab is active. Sessions leave the list after five minutes of inactivity.</p>
+<dl>
+<div><dt>Latest round trip</dt><dd id="latest">—</dd></div>
+<div><dt>Average</dt><dd id="mean">—</dd></div>
+<div><dt>Jitter</dt><dd id="jitter">—</dd></div>
+<div><dt>Failed requests</dt><dd id="failed">—</dd></div>
+</dl>
+<section><h2 id="title">Checking this spot…</h2><p id="tip" role="status">Keep the page open for at least five checks.</p></section>
+<footer><strong>Recent checks</strong><button id="reset">Test new spot</button></footer>
+<div id="history" aria-hidden="true"></div>
+<p>Last 20 checks. Taller blue bars mean slower replies. Red marks a failed request. This test measures local performance, not Wi-Fi signal strength or internet speed.</p>
+<script>
+const el = id => document.getElementById(id);
+const samples = [];
+const session = crypto.randomUUID();
+el("state").title = session.slice(0,6);
+const ms = n => n == null ? "—" : Math.round(n) + " ms";
+const average = list => list.length ? list.reduce((a,b) => a+b,0)/list.length : null;
+function render(){
+    const replies = samples.filter(n => n !== null);
+    const misses = samples.length - replies.length;
+    const mean = average(replies);
+    const jitter = average(replies.slice(1).map((n,i) => Math.abs(n-replies[i])));
+    const last = samples.at(-1);
+    el("state").textContent = document.hidden ? "Paused" : last === null ? "Retrying…" : replies.length ? "Live" : "Connecting…";
+    el("latest").textContent = ms(last);
+    el("mean").textContent = ms(mean);
+    el("jitter").textContent = ms(jitter);
+    el("failed").textContent = misses + " / " + samples.length;
+    const scale = Math.max(50,...replies);
+    el("history").replaceChildren(...samples.map(n => {
+        const bar = document.createElement("i");
+        bar.style.height = n === null ? "100%" : Math.max(4,100*n/scale)+"%";
+        if(n === null) bar.style.background = "#ff887c";
+        return bar;
+    }));
+    let title = "Checking this spot…", tip = "Keep the page open for at least five checks.";
+    if(samples.length >= 3 && samples.slice(-3).every(n => n === null)){
+        title = "PC unreachable";
+        tip = "Check that the app is running and both devices are on the same network.";
+    } else if(samples.length >= 5){
+        if(misses >= 2 || mean > 60 || jitter > 30){
+            title = "Try a spot closer to the router";
+            tip = "Tap Test new spot after moving. Compare the average and failed requests. The PC connection can also cause delays.";
+        } else {
+            title = "Local connection looks stable";
+            tip = "No need to move based on these checks. Try another spot to compare.";
+        }
+    }
+    el("title").textContent = title;
+    if(el("tip").textContent !== tip) el("tip").textContent = tip;
+}
+
+let generation = 0;
+function reset(){
+    generation++;
+    samples.length = 0;
+    render();
+}
+el("reset").onclick = reset;
+document.addEventListener("visibilitychange",reset);
+
+async function check(){
+    if(!document.hidden){
+        const round = generation;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(),3000);
+        let elapsed = null;
+        try {
+            const successful = samples.filter(n => n !== null);
+            const headers = {
+                "X-Session": session,
+                "X-Average": Math.round(average(successful) ?? -1),
+                "X-Failed": samples.length - successful.length,
+                "X-Total": samples.length
+            };
+            const start = performance.now();
+            const response = await fetch("/probe",{cache:"no-store",headers,signal:controller.signal});
+            if(response.status === 204) elapsed = performance.now()-start;
+        } catch { /* A failed request has no latency value. */ }
+        clearTimeout(timer);
+        if(round === generation){
+            samples.push(elapsed);
+            if(samples.length > 20) samples.shift();
+            render();
+        }
+    }
+    setTimeout(check,1500);
+}
+check();
+</script>
+</html>

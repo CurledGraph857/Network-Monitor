@@ -1,3 +1,4 @@
+@inject IConfiguration Configuration
 @{
     var metrics = new[] {
         ("Endpoint status", "—", "M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.01"),
@@ -15,6 +16,18 @@
         <h1><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h5l3 5 5-10 3 5h4"/></svg>Network Monitor</h1>
         <span id="monitor" class="status">Checking…</span>
     </header>
+    @if (Configuration["DeviceUrl"] is string deviceUrl)
+    {
+        <p>On the same Wi-Fi, open <strong>@deviceUrl</strong> on each device to test its connection to this PC.</p>
+        <section id="devices" data-url="@Url.Content("~/Network/Devices")">
+            <h2>Connected devices</h2>
+            <p>Each tab reports its own results. A quiet tab may be paused, closed or disconnected.</p>
+            <table>
+                <thead><tr><th>IP · Tab</th><th>Average</th><th>Failed</th><th>Status</th></tr></thead>
+                <tbody></tbody>
+            </table>
+        </section>
+    }
     <dl>
         @foreach (var (label, value, icon) in metrics)
         {
@@ -24,6 +37,15 @@
             </div>
         }
     </dl>
+    <section id="wifi" data-url="@Url.Action("Wifi", "Network")">
+        <h2>Wi-Fi signal <span id="reading">—</span></h2>
+        <meter min="-90" max="-40" value="-90" aria-label="Wi-Fi signal in dBm" hidden></meter>
+        <p role="status">Checking the monitoring computer’s Wi-Fi receiver…</p>
+    </section>
+    <section id="diagnosis" role="status" aria-atomic="true">
+        <h2>Checking the connection…</h2>
+        <p>Waiting for the local device, router and internet checks.</p>
+    </section>
     <section>
         <h2>Live network latency</h2>
         <figure>
@@ -56,4 +78,3 @@
     </section>
 </main>
 <script src="~/js/site.js" asp-append-version="true"></script>
-

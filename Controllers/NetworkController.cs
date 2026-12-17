@@ -34,7 +34,35 @@ public class NetworkController : Controller
             return Problem("The server could not perform the ping.", statusCode: 503);
         }
     }
-    private static IPAddress? ResolveLocalTarget(string target)
+    [HttpGet("/Network/Wifi")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Wifi()
+    {
+        if (!OperatingSystem.IsWindows()) return Json(new { state = "unsupported" });
+        try
+        {
+            var local = ResolveLocalTarget("local");
+            if (local is null) return Json(new { state = "disconnected" });
+            var adapter = ActiveAdapter(local);
+            if (adapter is null) return Json(new { state = "unavailable" });
+            if (adapter.NetworkInterfaceType != NetworkInterfaceType.Wireless80211)
+                return Json(new { state = "other" });
+
+            var signal = WifiSignal.Read(Guid.Parse(adapter.Id));
+            return Json(new { state = signal.State, dbm = signal.Dbm });
+        }
+        catch (NetworkInformationException)
+        {
+            return Json(new { state = "unavailable" });
+        }
+    }
+
+    internal static NetworkInterface? ActiveAdapter(IPAddress local) =>
+        NetworkInterface.GetAllNetworkInterfaces()
+            .FirstOrDefault(n => n.OperationalStatus == OperationalStatus.Up &&
+                n.GetIPProperties().UnicastAddresses.Any(a => a.Address.Equals(local)));
+
+    internal static IPAddress? ResolveLocalTarget(string target)
     {
         try
         {
@@ -45,10 +73,7 @@ public class NetworkController : Controller
             if (local is null || target == "local")
                 return local;
 
-            var adapter = NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == OperationalStatus.Up)
-                .Select(n => n.GetIPProperties())
-                .FirstOrDefault(p => p.UnicastAddresses.Any(a => a.Address.Equals(local)));
+            var adapter = ActiveAdapter(local)?.GetIPProperties();
 
             return adapter?.GatewayAddresses.Select(g => g.Address)
                 .FirstOrDefault(ip => ip.AddressFamily == AddressFamily.InterNetwork && !ip.Equals(IPAddress.Any));
@@ -59,4 +84,3 @@ public class NetworkController : Controller
         }
     }
 }
-
