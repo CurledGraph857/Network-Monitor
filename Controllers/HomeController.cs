@@ -1,25 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
-using Network_Monitor.Models;
-using System.Diagnostics;
 
-namespace Network_Monitor.Controllers
+namespace Network_Monitor.Controllers;
+
+public class HomeController : Controller
 {
-    public class HomeController : Controller
-    {
-        public IActionResult Index()
-        {
-            return View();
-        }
-
-        public IActionResult Privacy()
-        {
-            return View();
-        }
-
-        [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-        public IActionResult Error()
-        {
-            return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
-        }
-    }
+    [HttpGet("/")]
+    public IActionResult Index() => View();
 }
