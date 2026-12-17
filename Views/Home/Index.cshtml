@@ -16,7 +16,7 @@
         <h1><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h5l3 5 5-10 3 5h4"/></svg>Network Monitor</h1>
         <span id="monitor" class="status">Checking…</span>
     </header>
-    @if (Configuration["DeviceUrl"] is string deviceUrl)
+    @if (Configuration["DeviceUrl"] is string deviceUrl && !string.IsNullOrWhiteSpace(deviceUrl))
     {
         <p>On the same Wi-Fi, open <strong>@deviceUrl</strong> on each device to test its connection to this PC.</p>
         <section id="devices" data-url="@Url.Content("~/Network/Devices")">
@@ -77,4 +77,4 @@
         </table>
     </section>
 </main>
-<script src="~/js/site.js" asp-append-version="true"></script>
+<script type="module" src="~/js/site.js" asp-append-version="true"></script>
