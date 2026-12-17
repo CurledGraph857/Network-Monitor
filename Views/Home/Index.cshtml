@@ -1,67 +1,53 @@
 @{
     var metrics = new[] {
-        ("Network status", "Connected", "M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.01"),
-        ("Average latency", "14 ms", "M2 12h5l3-8 4 16 3-8h5"),
-        ("Packet loss", "0.0%", "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"),
-        ("Devices online", "4 / 5", "M3 4h18v13H3zM12 17v4M8 21h8")
+        ("Endpoint status", "—", "M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0M8 16a6 6 0 0 1 8 0M12 20h.01"),
+        ("Average latency", "—", "M2 12h5l3-8 4 16 3-8h5"),
+        ("Packet loss", "—", "M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"),
+        ("Endpoints online", "—", "M3 4h18v13H3zM12 17v4M8 21h8")
     };
     var endpoints = new[] {
-        ("Router", "192.168.1.1", "1 ms", "Online"),
-        ("Google DNS", "8.8.8.8", "—", "Checking…"),
-        ("Cloudflare", "1.1.1.1", "12 ms", "Online"),
-        ("Quad9", "9.9.9.9", "19 ms", "Online"),
-        ("Local device", "192.168.1.15", "—", "No reply")
+        ("Google DNS", "8.8.8.8"), ("Cloudflare", "1.1.1.1"), ("Quad9", "9.9.9.9")
     };
 }
 <main>
     <header>
         <h1><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="M2 12h5l3 5 5-10 3 5h4"/></svg>Network Monitor</h1>
-        <span class="status">Demo data</span>
+        <span id="monitor" class="status">Checking…</span>
     </header>
     <dl>
         @foreach (var (label, value, icon) in metrics)
         {
             <div>
                 <dt>@label <svg viewBox="0 0 24 24" aria-hidden="true"><path d="@icon"/></svg></dt>
-                <dd>@value</dd>
+                <dd data-metric="@label">@value</dd>
             </div>
         }
     </dl>
     <section>
-        <h2>Sample network latency</h2>
+        <h2>Live network latency</h2>
         <figure>
-            <div class="plot" role="img" aria-label="Sample latency from 12:00 to 12:07. Google DNS peaks at 48 milliseconds and Cloudflare DNS at 25 milliseconds at 12:03.">
-                <div class="scale">
-                    @foreach (var tick in new[] {60, 45, 30, 15, 0})
-                    {
-                        <span>@tick ms</span>
-                    }
-                </div>
+            <div class="plot" role="img" aria-label="Waiting for latency readings">
+                <div class="scale"></div>
                 <svg viewBox="0 0 700 300" preserveAspectRatio="none" aria-hidden="true">
-                    <polyline points="0,230 100,220 200,235 300,60 400,175 500,230 600,240 700,225"/>
-                    <polyline points="0,245 100,240 200,250 300,175 400,205 500,235 600,245 700,240"/>
+                    <path stroke="var(--blue)" />
+                    <path stroke="var(--green)" />
                 </svg>
-                <div class="times">
-                    @for (int i = 0; i < 8; i++)
-                    {
-                        <span>12:0@(i)</span>
-                    }
-                </div>
+                <div class="times"></div>
             </div>
             <figcaption><span>Google DNS</span><span>Cloudflare DNS</span></figcaption>
         </figure>
     </section>
     <section>
         <h2>Monitored endpoints</h2>
-        <p>Only the Google DNS row uses live pings from the server. All other readings are examples.</p>
+        <p>Average latency uses the latest successful replies from the server. Packet loss covers the last 12 checks. Router and local device are unconfigured.</p>
         <table>
             <thead><tr><th>Device</th><th>IP address</th><th>Latency</th><th>Status</th></tr></thead>
             <tbody>
-                @foreach (var (name, ip, latency, status) in endpoints)
+                @foreach (var (name, ip) in endpoints)
                 {
-                    <tr data-ping-url="@(ip == "8.8.8.8" ? Url.Action("GetPing", "Network") : null)">
-                        <th scope="row">@name</th><td>@ip</td><td class="latency">@latency</td>
-                        <td><span class="status @(status == "Online" ? "online" : status == "No reply" ? "offline" : "")">@status</span></td>
+                    <tr data-ping-url="@Url.Action("GetPing", "Network", new { address = ip })">
+                        <th scope="row">@name</th><td>@ip</td><td class="latency">—</td>
+                        <td><span class="status">Checking…</span></td>
                     </tr>
                 }
             </tbody>
@@ -69,3 +55,4 @@
     </section>
 </main>
 <script src="~/js/site.js" asp-append-version="true"></script>
+

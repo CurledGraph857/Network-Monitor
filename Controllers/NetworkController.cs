@@ -7,9 +7,11 @@ public class NetworkController : Controller
 {
     [HttpGet("/Network/GetPing")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> GetPing()
+    public async Task<IActionResult> GetPing(string address = "8.8.8.8")
     {
-        const string address = "8.8.8.8";
+        if (address is not ("8.8.8.8" or "1.1.1.1" or "9.9.9.9"))
+            return BadRequest("Unknown monitor address.");
+
         using var ping = new Ping();
         try
         {
@@ -24,3 +26,4 @@ public class NetworkController : Controller
         }
     }
 }
+
