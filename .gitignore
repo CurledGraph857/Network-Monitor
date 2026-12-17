@@ -361,3 +361,25 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Network Monitor local certificates, credentials and deployment settings
+*.cer
+*.crt
+*.pfx
+*.p12
+*.pem
+*.key
+server.txt
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+
+# Local exports and diagnostic captures
+/NetworkMonitor-Public.zip
+/before.png
+/after.png
+/dashboard-*.png
+*.pcap
+*.pcapng
